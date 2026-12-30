@@ -69,6 +69,19 @@
       cheatBlocked: '🔒 이 명령어는 지금 사용할 수 없어요',
       cheatPause: '⏸ 시간이 멈췄어요',
       cheatResume: '▶ 시간이 다시 흐릅니다',
+      btnRevealSil: '🖼 실루엣 공개',
+      btnRevealSilDone: '🖼 실루엣 공개됨',
+      btnRevealMask: '💡 초성 공개',
+      btnRevealMaskDone: '💡 초성 공개됨',
+      btnPauseTime: '⏸ 시간 정지',
+      btnResumeTime: '▶ 시간 재개',
+      btnHardMode: '🔥 하드모드',
+      btnHardModeOff: '🔥 하드모드 끄기',
+      confirmRevealSil: '남은 항목의 실루엣을 공개할까요?\n(이 판은 최고 기록에 저장되지 않아요)',
+      confirmRevealMask: '남은 항목의 초성을 공개할까요?\n(이 판은 최고 기록에 저장되지 않아요)',
+      confirmPauseTime: '시간을 멈출까요?\n(이 판은 최고 기록에 저장되지 않아요)',
+      confirmHardOnFresh: '하드모드로 전환할까요?\n(힌트가 없고 칸 순서가 무작위가 됩니다)',
+      confirmHardOffFresh: '일반 모드로 돌아갈까요?',
     },
     en: {
       answer: 'Enter',
@@ -107,6 +120,19 @@
       cheatBlocked: '🔒 This code can\'t be used right now',
       cheatPause: '⏸ Time stopped',
       cheatResume: '▶ Time is running again',
+      btnRevealSil: '🖼 Show silhouettes',
+      btnRevealSilDone: '🖼 Silhouettes shown',
+      btnRevealMask: '💡 Show initials',
+      btnRevealMaskDone: '💡 Initials shown',
+      btnPauseTime: '⏸ Pause time',
+      btnResumeTime: '▶ Resume time',
+      btnHardMode: '🔥 Hard mode',
+      btnHardModeOff: '🔥 Exit hard mode',
+      confirmRevealSil: 'Reveal silhouettes for all remaining items?\n(This game will not be recorded)',
+      confirmRevealMask: 'Reveal first letters for all remaining items?\n(This game will not be recorded)',
+      confirmPauseTime: 'Pause the timer?\n(This game will not be recorded)',
+      confirmHardOnFresh: 'Switch to hard mode?\n(No hints and random cell order)',
+      confirmHardOffFresh: 'Go back to normal mode?',
     },
   });
 
@@ -129,6 +155,16 @@
       '<button type="button" class="btn btn-shuffle" id="shuffleBtn" data-i18n="shuffle" hidden></button>' +
       '<span class="hint-text" id="hintText"></span>';
     document.querySelector('.game-bar').after(hintBar);
+
+    // Control buttons (silhouette reveal, initial reveal, pause/resume, hard mode).
+    const toolBar = document.createElement('div');
+    toolBar.className = 'tool-bar';
+    toolBar.innerHTML =
+      '<button type="button" class="btn btn-tool" id="revealSilBtn" disabled></button>' +
+      '<button type="button" class="btn btn-tool" id="revealMaskBtn" disabled></button>' +
+      '<button type="button" class="btn btn-tool" id="pauseTimeBtn" disabled></button>' +
+      '<button type="button" class="btn btn-tool btn-hard" id="hardModeBtn" disabled></button>';
+    hintBar.after(toolBar);
 
     // Early-end button, next to "give up".
     const endBtn = document.createElement('button');
@@ -157,6 +193,10 @@
     const hintPickBtns = [$('hintMaskBtn'), $('hintSilBtn')];
     const hintText = $('hintText');
     const shuffleBtn = $('shuffleBtn');
+    const revealSilBtn = $('revealSilBtn');
+    const revealMaskBtn = $('revealMaskBtn');
+    const pauseTimeBtn = $('pauseTimeBtn');
+    const hardModeBtn = $('hardModeBtn');
 
     let items = [];
     const lookup = new Map(); // normalized name -> [items]
@@ -428,13 +468,8 @@
     /* ---------- hidden codes ---------- */
     // Only fingerprints are stored so the codes can't be read from the source.
     const CHEATS = {
-      // The two single reveals can't be combined (nor used after "both"); the "both" code is the way to get both.
-      '1cgj5q0': () => (reveal.mask ? false : setReveal({ sil: true }, 'cheatSil')),
-      'xzhy3t': () => (reveal.sil ? false : setReveal({ mask: true }, 'cheatMask')),
       'fw96ql': () => setReveal({ sil: true, mask: true }, 'cheatBoth'),
-      '1h9t8j1': toggleTime,
-      'mkidqr': autoClear,
-      'x2fpof': toggleStrict,
+      '1h9t8j1': autoClear,
       // Skip the rest of the hint countdown (only while it is counting).
       '13so5y1': () => (strict || hint.phase !== 'counting' ? false : hintReadyNow()),
     };
@@ -442,26 +477,72 @@
     function runCheat(key) {
       const fn = CHEATS[App.fingerprint(key)];
       if (!fn) return false;
-      // A code returning false was refused (e.g. combining the two single reveals).
+      // A code returning false was refused (e.g. ResetHint outside countdown).
       if (fn() === false) {
         App.sfx('bad');
         App.toast(App.t('cheatBlocked'));
         return true;
       }
-      if (fn !== toggleStrict) cheated = true;
+      cheated = true;
       App.sfx('hint');
       return true;
+    }
+
+    function renderToolBar() {
+      const loaded = items.length > 0;
+      revealSilBtn.textContent = App.t(reveal.sil ? 'btnRevealSilDone' : 'btnRevealSil');
+      revealSilBtn.disabled = !loaded || finished || reveal.sil;
+      revealSilBtn.classList.toggle('active', reveal.sil);
+
+      revealMaskBtn.textContent = App.t(reveal.mask ? 'btnRevealMaskDone' : 'btnRevealMask');
+      revealMaskBtn.disabled = !loaded || finished || reveal.mask;
+      revealMaskBtn.classList.toggle('active', reveal.mask);
+
+      pauseTimeBtn.textContent = App.t(timePaused ? 'btnResumeTime' : 'btnPauseTime');
+      pauseTimeBtn.disabled = !loaded || finished;
+      pauseTimeBtn.classList.toggle('active', timePaused);
+
+      hardModeBtn.textContent = App.t(strict ? 'btnHardModeOff' : 'btnHardMode');
+      hardModeBtn.disabled = !loaded || autoClearing;
+      hardModeBtn.classList.toggle('active', strict);
+    }
+
+    async function confirmReveal(flag, confirmKey, msgKey) {
+      if (finished || reveal[flag]) return;
+      if (!(await App.confirm(App.t(confirmKey)))) { input.focus(); return; }
+      if (finished || reveal[flag]) return;
+      cheated = true;
+      setReveal({ [flag]: true }, msgKey);
+      App.sfx('hint');
+      input.focus();
+    }
+
+    async function handlePauseClick() {
+      if (finished) return;
+      if (!timePaused) {
+        if (!(await App.confirm(App.t('confirmPauseTime')))) { input.focus(); return; }
+        if (finished || timePaused) return;
+        cheated = true;
+      }
+      toggleTime();
+      App.sfx('hint');
+      input.focus();
     }
 
     function setReveal(flags, msgKey) {
       Object.assign(reveal, flags);
       items.forEach((it) => { if (!found.has(it.id)) paint(cellOf(it), it, false); });
+      renderToolBar();
       App.toast(App.t(msgKey));
     }
 
-    // Switching mode always starts a new game (asks first when there is progress).
+    // Switching mode always starts a new game (asks before activating/switching).
     async function toggleStrict() {
-      if (App.hasProgress() && !(await App.confirm(App.t(strict ? 'confirmHardOff' : 'confirmHardOn')))) {
+      if (autoClearing) return;
+      const msgKey = strict
+        ? (App.hasProgress() ? 'confirmHardOff' : 'confirmHardOffFresh')
+        : (App.hasProgress() ? 'confirmHardOn' : 'confirmHardOnFresh');
+      if (!(await App.confirm(App.t(msgKey)))) {
         input.focus();
         return;
       }
@@ -492,17 +573,22 @@
       if (timePaused) { timer.stop(); pauseHint(); }
       else { if (found.size) timer.start(); resumeHint(); }
       renderHint();
+      renderToolBar();
       $('timer').parentElement.classList.toggle('paused', timePaused);
       App.toast(App.t(timePaused ? 'cheatPause' : 'cheatResume'));
     }
 
+    let autoClearing = false;
+
     // Fill in every remaining item one by one, in grid order, then clear.
     async function autoClear() {
       finished = true; // blocks input while the animation runs
+      autoClearing = true;
       input.disabled = true;
       $('answerBtn').disabled = true;
       $('giveUpBtn').disabled = true;
       endBtn.disabled = true;
+      renderToolBar();
       stopHints();
       const rest = sorted().filter((it) => !found.has(it.id));
       const delay = Math.min(480, 24000 / Math.max(1, rest.length)); // up to ~24 s in total
@@ -516,6 +602,7 @@
         $('count').textContent = found.size;
         await new Promise((r) => setTimeout(r, delay));
       }
+      autoClearing = false;
       clearGame();
     }
 
@@ -567,11 +654,13 @@
       // Reveal what was missed.
       showMissed = true;
       items.forEach((it) => { if (!found.has(it.id)) paint(cellOf(it), it, false); });
+      renderToolBar();
       App.openModal('endModal');
     }
 
     function clearGame() {
       finished = true;
+      autoClearing = false;
       timer.stop();
       stopHints();
       input.disabled = true;
@@ -584,6 +673,7 @@
       $('endTime').textContent = App.fmtTime(timer.sec);
       $('endComment').textContent = App.t('clearComments')[commentIdx];
       showRecordResult(saveRecord());
+      renderToolBar();
       App.sfx('win');
       App.openModal('endModal');
     }
@@ -591,6 +681,7 @@
     function reset() {
       found.clear();
       finished = false;
+      autoClearing = false;
       gameId++;
       reveal.sil = false;
       reveal.mask = false;
@@ -611,6 +702,7 @@
       renderBest();
       render();
       renderHint();
+      renderToolBar();
       input.disabled = false;
       $('answerBtn').disabled = false;
       $('giveUpBtn').disabled = false;
@@ -631,6 +723,10 @@
     $('hintMaskBtn').addEventListener('click', () => showHint('mask'));
     $('hintSilBtn').addEventListener('click', () => showHint('sil'));
     shuffleBtn.addEventListener('click', reshuffle);
+    revealSilBtn.addEventListener('click', () => confirmReveal('sil', 'confirmRevealSil', 'cheatSil'));
+    revealMaskBtn.addEventListener('click', () => confirmReveal('mask', 'confirmRevealMask', 'cheatMask'));
+    pauseTimeBtn.addEventListener('click', handlePauseClick);
+    hardModeBtn.addEventListener('click', toggleStrict);
 
     App.hasProgress = () => found.size > 0 || finished;
     App.mountChrome();
